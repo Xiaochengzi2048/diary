@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>碎碎念</title>
+<style>
+  :root {
+    --bg: #0d0d0f;
+    --card: #16161a;
+    --line: #26262c;
+    --text: #e4e4e7;
+    --muted: #6b6b74;
+    --accent: #7c7cff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 64px 24px 96px; }
+  header { margin-bottom: 48px; }
+  h1 { font-size: 26px; font-weight: 600; letter-spacing: 0.02em; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .timeline { position: relative; }
+  .entry { position: relative; padding: 0 0 28px 22px; border-left: 1px solid var(--line); }
+  .entry:last-child { border-left-color: transparent; }
+  .entry::before {
+    content: ""; position: absolute; left: -4px; top: 8px;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent);
+  }
+  .meta { color: var(--muted); font-size: 12px; margin-bottom: 6px; letter-spacing: 0.03em; }
+  .text { font-size: 15.5px; white-space: pre-wrap; word-break: break-word; }
+  .empty { color: var(--muted); font-size: 14px; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>碎碎念</h1>
+      <div class="sub">想到什么写什么 · <span id="count">—</span></div>
+    </header>
+    <div class="timeline" id="timeline">
+      <div class="empty">加载中…</div>
+    </div>
+    <footer>
+      <a href="https://github.com/Xiaochengzi2048/diary" target="_blank">source on GitHub</a>
+    </footer>
+  </div>
+
+<script>
+function esc(s){ return s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+fetch('entries.json?_=' + Date.now())
+  .then(r => r.json())
+  .then(list => {
+    const tl = document.getElementById('timeline');
+    document.getElementById('count').textContent = list.length + ' 条';
+    if (!list.length) { tl.innerHTML = '<div class="empty">还没有内容。</div>'; return; }
+    tl.innerHTML = list.map(e => {
+      const meta = [e.date, e.weekday, e.time].filter(Boolean).join(' · ');
+      return '<div class="entry"><div class="meta">' + esc(meta) +
+             '</div><div class="text">' + esc(e.text) + '</div></div>';
+    }).join('');
+  })
+  .catch(() => {
+    document.getElementById('timeline').innerHTML = '<div class="empty">加载失败。</div>';
+  });
+</script>
+</body>
+</html>
