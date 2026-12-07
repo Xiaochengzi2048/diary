@@ -35,42 +35,132 @@
   }
   .meta { color: var(--muted); font-size: 12px; margin-bottom: 6px; letter-spacing: 0.03em; }
   .text { font-size: 15.5px; white-space: pre-wrap; word-break: break-word; }
+  .post-card {
+    display: block; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px 18px; text-decoration: none; color: inherit;
+  }
+  .post-card:hover { border-color: var(--accent); }
+  .post-title { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+  .post-excerpt { color: var(--muted); font-size: 14px; }
+  .read-more { color: var(--accent); font-size: 13px; margin-top: 10px; }
   .empty { color: var(--muted); font-size: 14px; }
   footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
   footer a { color: var(--muted); }
+  .back { color: var(--accent); font-size: 13px; text-decoration: none; }
+  article { margin-top: 28px; font-size: 16px; word-break: break-word; }
+  article h1 { font-size: 24px; margin: 0 0 18px; }
+  article h2 { font-size: 20px; margin: 30px 0 12px; }
+  article h3 { font-size: 17px; margin: 24px 0 10px; }
+  article p { margin: 0 0 16px; }
+  article ul { margin: 0 0 16px 22px; }
+  article blockquote {
+    border-left: 3px solid var(--accent); padding-left: 14px;
+    color: var(--muted); margin: 0 0 16px;
+  }
+  article code {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 4px; padding: 1px 5px; font-size: 14px;
+  }
+  article a { color: var(--accent); }
+  article img { max-width: 100%; border-radius: 8px; margin: 8px 0 16px; }
 </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <h1>碎碎念</h1>
+      <h1 id="page-title">碎碎念</h1>
       <div class="sub">想到什么写什么 · <span id="count">—</span></div>
     </header>
-    <div class="timeline" id="timeline">
+    <main id="main">
       <div class="empty">加载中…</div>
-    </div>
+    </main>
     <footer>
       <a href="https://github.com/Xiaochengzi2048/diary" target="_blank">source on GitHub</a>
     </footer>
   </div>
 
 <script>
-function esc(s){ return s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
-fetch('entries.json?_=' + Date.now())
-  .then(r => r.json())
-  .then(list => {
-    const tl = document.getElementById('timeline');
-    document.getElementById('count').textContent = list.length + ' 条';
-    if (!list.length) { tl.innerHTML = '<div class="empty">还没有内容。</div>'; return; }
-    tl.innerHTML = list.map(e => {
-      const meta = [e.date, e.weekday, e.time].filter(Boolean).join(' · ');
-      return '<div class="entry"><div class="meta">' + esc(meta) +
-             '</div><div class="text">' + esc(e.text) + '</div></div>';
-    }).join('');
-  })
-  .catch(() => {
-    document.getElementById('timeline').innerHTML = '<div class="empty">加载失败。</div>';
-  });
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function inlineMd(s) {
+  return esc(s)
+    .replace(/!\[([^\]]*)\]\((https?:[^)\s]+)\)/g, '<img alt="$1" src="$2">')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
+function renderMarkdown(md) {
+  const lines = md.replace(/\r\n/g, '\n').split('\n');
+  let html = '', inList = false, para = [];
+  const flushPara = () => {
+    if (para.length) { html += '<p>' + inlineMd(para.join(' ')) + '</p>'; para = []; }
+  };
+  const closeList = () => { if (inList) { html += '</ul>'; inList = false; } };
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) { flushPara(); closeList(); continue; }
+    if (t.startsWith('### ')) { flushPara(); closeList(); html += '<h3>' + inlineMd(t.slice(4)) + '</h3>'; }
+    else if (t.startsWith('## ')) { flushPara(); closeList(); html += '<h2>' + inlineMd(t.slice(3)) + '</h2>'; }
+    else if (t.startsWith('# ')) { flushPara(); closeList(); html += '<h1>' + inlineMd(t.slice(2)) + '</h1>'; }
+    else if (t.startsWith('- ')) {
+      flushPara();
+      if (!inList) { html += '<ul>'; inList = true; }
+      html += '<li>' + inlineMd(t.slice(2)) + '</li>';
+    }
+    else if (t.startsWith('> ')) { flushPara(); closeList(); html += '<blockquote>' + inlineMd(t.slice(2)) + '</blockquote>'; }
+    else { closeList(); para.push(t); }
+  }
+  flushPara(); closeList();
+  return html;
+}
+
+const slug = new URLSearchParams(location.search).get('post');
+const main = document.getElementById('main');
+
+if (slug && /^[a-z0-9-]+$/.test(slug)) {
+  document.getElementById('count').textContent = '长文';
+  fetch('posts/' + slug + '.md?_=' + Date.now())
+    .then(r => { if (!r.ok) throw new Error('not found'); return r.text(); })
+    .then(md => {
+      const title = (md.match(/^#\s+(.+)$/m) || [])[1];
+      if (title) document.title = title + ' · 碎碎念';
+      main.innerHTML = '<a class="back" href="./">← 回到碎碎念</a><article>' + renderMarkdown(md) + '</article>';
+    })
+    .catch(() => { main.innerHTML = '<div class="empty">这篇文章找不到了。</div>'; });
+} else {
+  const getJson = url => fetch(url + '?_=' + Date.now())
+    .then(r => r.ok ? r.json() : [])
+    .catch(() => []);
+  Promise.all([getJson('entries.json'), getJson('posts.json')])
+    .then(([entries, posts]) => {
+      const items = [
+        ...entries.map(e => ({ ...e, kind: 'entry' })),
+        ...posts.map(p => ({ ...p, kind: 'post' }))
+      ].sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+      document.getElementById('count').textContent =
+        entries.length + ' 条碎碎念' + (posts.length ? ' · ' + posts.length + ' 篇长文' : '');
+      if (!items.length) { main.innerHTML = '<div class="empty">还没有内容。</div>'; return; }
+      main.innerHTML = '<div class="timeline">' + items.map(e => {
+        const meta = [e.date, e.weekday, e.time].filter(Boolean).join(' · ');
+        if (e.kind === 'post') {
+          return '<div class="entry"><div class="meta">' + esc(meta) + ' · 长文</div>' +
+            '<a class="post-card" href="?post=' + encodeURIComponent(e.slug) + '">' +
+            '<div class="post-title">' + esc(e.title) + '</div>' +
+            (e.excerpt ? '<div class="post-excerpt">' + esc(e.excerpt) + '</div>' : '') +
+            '<div class="read-more">阅读全文 →</div></a></div>';
+        }
+        return '<div class="entry"><div class="meta">' + esc(meta) +
+               '</div><div class="text">' + esc(e.text) + '</div></div>';
+      }).join('') + '</div>';
+    })
+    .catch(() => { main.innerHTML = '<div class="empty">加载失败。</div>'; });
+}
 </script>
 </body>
 </html>
